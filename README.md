@@ -24,7 +24,7 @@ advisable period is 1/2 of TTL.
 This cache is heavily inspired by [hashicorp/golang-lru](https://github.com/hashicorp/golang-lru) _simplelru_ implementation. v3 implements `simplelru.LRUCache` interface, so if you use only the functions of that interface, you can switch from `github.com/hashicorp/golang-lru/v2/simplelru` or `github.com/hashicorp/golang-lru/v2/expirable` without any changes in your code except for cache creation, which must include `WithLRU()` to keep the LRU eviction order. The behavior still differs in these points:
 
 - A TTL of 0 makes entries expire as soon as the clock moves past the time they were added, and a negative TTL makes them expire at once, while `expirable.NewLRU` treats 0 or less as no expiry; here the default TTL (10 years) is the way to disable expiry
-- On an expired key, `Get` returns the stored value with `false` and `Contains` returns `false`, while `expirable` returns the zero value from `Get` and `true` from `Contains` until it removes the entry
+- On an expired key, `Get` and `Peek` return the stored value with `false` and `Contains` returns `false`, while `expirable` returns the zero value from `Get` and `Peek` and `true` from `Contains` until it removes the entry
 - `Values` skips expired entries, so it can be shorter than `Keys` and `Len`, while `expirable` returns `Len` items with zero values at the end in place of the expired ones; code migrated from `expirable` that indexes `Values` up to `Len` can panic here
 - Expired entries are not removed in the background, see the note on `DeleteExpired` above
 - `Add` also returns `true` when it removed an expired entry, not only when the size limit forced an eviction
@@ -130,11 +130,11 @@ v2 and v3 use Go generics and achieve significant performance improvements over 
 
 - v2 takes **29-32% less time** per operation than v1 in the table below, and makes one allocation per benchmark operation where v1 makes four
 - v3 maintains the performance gains of v2 while being compatible with the Hashicorp `simplelru` interface
-- The released v1.0.0 and v2.0.0 date from 2022 and predate these optimizations
+- The released v1.0.0 and v2.0.0 date from 2022 and predate the April 2025 optimizations these numbers include
 
 #### Performance Comparison
 
-The table was added in April 2025; the machine and Go version it was measured on were not recorded.
+The numbers were last updated in April 2025 (v3.1.0); the machine and Go version they were measured on were not recorded.
 
 | Operation               | v1        | v2        | v3        | Improvement v1→v3 |
 |-------------------------|-----------|-----------|-----------|-------------------|
@@ -153,7 +153,7 @@ Recent benchmarks comparing expirable-cache with other popular Go caching librar
 | Get | 80.98 ns/op | 67.82 ns/op | 191.0 ns/op | 78.75 ns/op |
 | Set+Get | 65.93 ns/op | 69.63 ns/op | 198.9 ns/op | 528.7 ns/op |
 | Real-world scenario | 82.28 ns/op | 70.87 ns/op | 189.5 ns/op | 105.6 ns/op |
-| Memory allocations (Set) | 4 B/op | 67 B/op | 4 B/op | 262 B/op |
-| Memory allocations (Get) | 3 B/op | 3 B/op | 3 B/op | 27 B/op |
+| Bytes allocated per op (Set) | 4 B/op | 67 B/op | 4 B/op | 262 B/op |
+| Bytes allocated per op (Get) | 3 B/op | 3 B/op | 3 B/op | 27 B/op |
 
 For detailed benchmarks and methodology, see the [benchmarks directory](./benchmarks).

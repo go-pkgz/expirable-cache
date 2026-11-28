@@ -66,7 +66,8 @@ type Cache[K comparable, V any] interface {
 	// missing and is replaced the same way Add updates an existing key.
 	// Returns whether the key was found, and whether adding it caused an eviction.
 	ContainsOrAdd(key K, value V) (ok, evicted bool)
-	// Peek returns the key value (or undefined if not found) without updating the "recently used"-ness of the key.
+	// Peek returns the key value and whether it is found and not expired, without updating the "recently used"-ness
+	// of the key. An expired entry returns its stored value with false.
 	// Works exactly the same as Get in case of LRC mode (default one).
 	Peek(key K) (V, bool)
 	// Values returns a slice of the values in the cache, from oldest to newest.

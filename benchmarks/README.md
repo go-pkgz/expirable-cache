@@ -59,8 +59,8 @@ policy, so the metric is a lower bound.
 | Get | 80.98 ns/op | 67.82 ns/op | 191.0 ns/op | 78.75 ns/op |
 | Set+Get | 65.93 ns/op | 69.63 ns/op | 198.9 ns/op | 528.7 ns/op |
 | Real-world scenario | 82.28 ns/op | 70.87 ns/op | 189.5 ns/op | 105.6 ns/op |
-| Memory allocations (Set) | 4 B/op | 67 B/op | 4 B/op | 262 B/op |
-| Memory allocations (Get) | 3 B/op | 3 B/op | 3 B/op | 27 B/op |
+| Bytes allocated per op (Set) | 4 B/op | 67 B/op | 4 B/op | 262 B/op |
+| Bytes allocated per op (Get) | 3 B/op | 3 B/op | 3 B/op | 27 B/op |
 
 ## Analysis
 

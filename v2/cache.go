@@ -8,6 +8,7 @@
 // unless both the cache and the new entry use the default TTL; updating an existing key removes nothing.
 // In case WithMaxKeys is set, cache deletes the oldest entry disregarding its expiration date to maintain the size,
 // either using LRC or LRU eviction.
+// Lowering WithMaxKeys does not remove entries already over the limit.
 // In case of default TTL (10 years) and default WithMaxKeys (0, unlimited) the cache will be truly unlimited
 // and will never delete entries from itself automatically, unless entries are given their own TTL.
 //
