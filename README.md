@@ -130,7 +130,7 @@ v2 and v3 use Go generics and achieve significant performance improvements over 
 
 - v2 takes **29-32% less time** per operation than v1 in the table below, and makes one allocation per benchmark operation where v1 makes four
 - v3 maintains the performance gains of v2 while being compatible with the Hashicorp `simplelru` interface
-- The released v1.0.0 and v2.0.0 date from 2022 and predate the April 2025 optimizations these numbers include
+- v1.0.0 and v2.0.0 date from 2022 and predate the April 2025 optimizations these numbers include; v2.1.0 was released after them, v1 has no newer release yet
 
 #### Performance Comparison
 
