@@ -199,6 +199,8 @@ func (c *cacheImpl[K, V]) Peek(key K) (V, bool) {
 	return c.lookup(key, false)
 }
 
+// lookup implements Get and Peek and takes the lock itself.
+// With touch set, a hit moves the entry to the front in LRU mode.
 func (c *cacheImpl[K, V]) lookup(key K, touch bool) (V, bool) {
 	c.Lock()
 	defer c.Unlock()
