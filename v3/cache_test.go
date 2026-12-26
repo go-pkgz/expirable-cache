@@ -182,6 +182,49 @@ func TestCacheNoPurge(t *testing.T) {
 	assert.Equal(t, []string{"key3", "key4", "key1"}, lc.Keys())
 }
 
+func TestCacheGetAndPeek(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		cache        Cache[string, string]
+		keysAfterGet []string
+	}{
+		{"default", NewCache[string, string](), []string{"a", "b"}},
+		{"with LRU", NewCache[string, string]().WithLRU(), []string{"b", "a"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			lc := tt.cache
+			lc.Add("a", "first")
+			lc.Add("b", "second")
+
+			v, ok := lc.Peek("a")
+			assert.True(t, ok)
+			assert.Equal(t, "first", v)
+			assert.Equal(t, []string{"a", "b"}, lc.Keys())
+
+			v, ok = lc.Get("a")
+			assert.True(t, ok)
+			assert.Equal(t, "first", v)
+			assert.Equal(t, tt.keysAfterGet, lc.Keys())
+			assert.Equal(t, Stats{Hits: 2, Added: 2}, lc.Stat())
+
+			v, ok = lc.Peek("missing")
+			assert.False(t, ok)
+			assert.Empty(t, v)
+			v, ok = lc.Get("missing")
+			assert.False(t, ok)
+			assert.Empty(t, v)
+			assert.Equal(t, Stats{Hits: 2, Misses: 2, Added: 2}, lc.Stat())
+
+			lc.Set("a", "expired", -1)
+			lc.Set("b", "second", 0)
+			v, ok = lc.Get("a")
+			assert.False(t, ok)
+			assert.Equal(t, "expired", v)
+			assert.Equal(t, []string{"a", "b"}, lc.Keys(), "Get doesn't move an expired entry")
+		})
+	}
+}
+
 func TestCacheContainsOrAdd(t *testing.T) {
 	lc := NewCache[string, string]().WithLRU().WithMaxKeys(2)
 

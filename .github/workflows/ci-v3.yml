@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # v3/go.mod builds the !go1.25 expiry tests, stable their testing/synctest version
+        # v3/go.mod runs the expiry tests with the real clock, stable with testing/synctest
         go: ["go.mod", "stable"]
 
     steps:
