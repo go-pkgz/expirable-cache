@@ -192,23 +192,33 @@ func (c *cacheImpl[K, V]) add(key K, value V, ttl time.Duration, now time.Time) 
 }
 
 func (c *cacheImpl[K, V]) Get(key K) (V, bool) {
-	def := *new(V)
+	return c.lookup(key, true)
+}
+
+func (c *cacheImpl[K, V]) Peek(key K) (V, bool) {
+	return c.lookup(key, false)
+}
+
+func (c *cacheImpl[K, V]) lookup(key K, touch bool) (V, bool) {
 	c.Lock()
 	defer c.Unlock()
-	if ent, ok := c.items[key]; ok {
-		// Expired item check
-		if time.Now().After(ent.Value.(*cacheItem[K, V]).expiresAt) {
-			c.stat.Misses++
-			return ent.Value.(*cacheItem[K, V]).value, false
-		}
-		if c.isLRU {
-			c.evictList.MoveToFront(ent)
-		}
-		c.stat.Hits++
-		return ent.Value.(*cacheItem[K, V]).value, true
+
+	ent := c.items[key]
+	if ent == nil {
+		c.stat.Misses++
+		var zero V
+		return zero, false
 	}
-	c.stat.Misses++
-	return def, false
+	item := ent.Value.(*cacheItem[K, V])
+	if time.Now().After(item.expiresAt) {
+		c.stat.Misses++
+		return item.value, false
+	}
+	if touch && c.isLRU {
+		c.evictList.MoveToFront(ent)
+	}
+	c.stat.Hits++
+	return item.value, true
 }
 
 func (c *cacheImpl[K, V]) Contains(key K) (ok bool) {
@@ -231,23 +241,6 @@ func (c *cacheImpl[K, V]) ContainsOrAdd(key K, value V) (ok, evicted bool) {
 	return false, c.add(key, value, c.ttl, now)
 }
 
-func (c *cacheImpl[K, V]) Peek(key K) (V, bool) {
-	def := *new(V)
-	c.Lock()
-	defer c.Unlock()
-	if ent, ok := c.items[key]; ok {
-		// Expired item check
-		if time.Now().After(ent.Value.(*cacheItem[K, V]).expiresAt) {
-			c.stat.Misses++
-			return ent.Value.(*cacheItem[K, V]).value, false
-		}
-		c.stat.Hits++
-		return ent.Value.(*cacheItem[K, V]).value, true
-	}
-	c.stat.Misses++
-	return def, false
-}
-
 func (c *cacheImpl[K, V]) GetExpiration(key K) (time.Time, bool) {
 	c.Lock()
 	defer c.Unlock()
@@ -260,7 +253,11 @@ func (c *cacheImpl[K, V]) GetExpiration(key K) (time.Time, bool) {
 func (c *cacheImpl[K, V]) Keys() []K {
 	c.Lock()
 	defer c.Unlock()
-	return c.keys()
+	keys := make([]K, 0, len(c.items))
+	for ent := c.evictList.Back(); ent != nil; ent = ent.Prev() {
+		keys = append(keys, ent.Value.(*cacheItem[K, V]).key)
+	}
+	return keys
 }
 
 func (c *cacheImpl[K, V]) Values() []V {
@@ -298,11 +295,7 @@ func (c *cacheImpl[K, V]) Resize(size int) int {
 }
 
 func (c *cacheImpl[K, V]) Invalidate(key K) {
-	c.Lock()
-	defer c.Unlock()
-	if ent, ok := c.items[key]; ok {
-		c.removeElement(ent)
-	}
+	c.Remove(key)
 }
 
 func (c *cacheImpl[K, V]) InvalidateFn(fn func(key K) bool) {
@@ -384,15 +377,6 @@ func (c *cacheImpl[K, V]) String() string {
 		ratio = 100 * float64(stats.Hits) / float64(total)
 	}
 	return fmt.Sprintf("Size: %d, Stats: %+v (%0.1f%%)", size, stats, ratio)
-}
-
-// Keys returns a slice of the keys in the cache, from oldest to newest. Has to be called with lock!
-func (c *cacheImpl[K, V]) keys() []K {
-	keys := make([]K, 0, len(c.items))
-	for ent := c.evictList.Back(); ent != nil; ent = ent.Prev() {
-		keys = append(keys, ent.Value.(*cacheItem[K, V]).key)
-	}
-	return keys
 }
 
 // removeOldest removes the oldest item from the cache. Has to be called with lock!

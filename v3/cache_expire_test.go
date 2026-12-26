@@ -1,5 +1,3 @@
-//go:build !go1.25
-
 package cache
 
 import (
@@ -7,146 +5,165 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
+const testTTL = 100 * time.Millisecond
+
+func waitForExpiry(t *testing.T, lc Cache[string, string], key string) {
+	t.Helper()
+	exp, ok := lc.GetExpiration(key)
+	require.True(t, ok)
+	for !time.Now().After(exp) {
+		time.Sleep(time.Until(exp) + time.Nanosecond)
+	}
+}
+
 func TestCacheWithDeleteExpired(t *testing.T) {
-	var evicted []string
-	lc := NewCache[string, string]().WithTTL(150 * time.Millisecond).WithOnEvicted(
-		func(key string, value string) {
-			evicted = append(evicted, key, value)
-		})
+	withTestClock(t, func(t *testing.T) {
+		var evicted []string
+		lc := NewCache[string, string]().WithTTL(testTTL).WithOnEvicted(
+			func(key string, value string) {
+				evicted = append(evicted, key, value)
+			})
 
-	lc.Set("key1", "val1", 0)
+		lc.Set("key1", "val1", 0)
 
-	time.Sleep(100 * time.Millisecond) // not enough to expire
-	lc.DeleteExpired()
-	assert.Equal(t, 1, lc.Len())
+		lc.DeleteExpired()
+		assert.Equal(t, 1, lc.Len())
 
-	v, ok := lc.Get("key1")
-	assert.Equal(t, "val1", v)
-	assert.True(t, ok)
+		v, ok := lc.Get("key1")
+		assert.Equal(t, "val1", v)
+		assert.True(t, ok)
 
-	time.Sleep(200 * time.Millisecond) // expire
-	lc.DeleteExpired()
-	v, ok = lc.Get("key1")
-	assert.False(t, ok)
-	assert.Equal(t, "", v)
+		waitForExpiry(t, lc, "key1")
+		lc.DeleteExpired()
+		v, ok = lc.Get("key1")
+		assert.False(t, ok)
+		assert.Equal(t, "", v)
 
-	assert.Equal(t, 0, lc.Len())
-	assert.Equal(t, []string{"key1", "val1"}, evicted)
+		assert.Equal(t, 0, lc.Len())
+		assert.Equal(t, []string{"key1", "val1"}, evicted)
 
-	// add new entry
-	lc.Set("key2", "val2", 0)
-	assert.Equal(t, 1, lc.Len())
+		lc.Set("key2", "val2", 0)
+		assert.Equal(t, 1, lc.Len())
 
-	// nothing deleted
-	lc.DeleteExpired()
-	assert.Equal(t, 1, lc.Len())
-	assert.Equal(t, []string{"key1", "val1"}, evicted)
+		lc.DeleteExpired()
+		assert.Equal(t, 1, lc.Len())
+		assert.Equal(t, []string{"key1", "val1"}, evicted)
 
-	// Purge, cache should be clean
-	lc.Purge()
-	assert.Equal(t, 0, lc.Len())
-	assert.Equal(t, []string{"key1", "val1", "key2", "val2"}, evicted)
+		lc.Purge()
+		assert.Equal(t, 0, lc.Len())
+		assert.Equal(t, []string{"key1", "val1", "key2", "val2"}, evicted)
+	})
 }
 
 func TestCacheExpired(t *testing.T) {
-	lc := NewCache[string, string]().WithTTL(time.Millisecond * 5)
+	withTestClock(t, func(t *testing.T) {
+		lc := NewCache[string, string]().WithTTL(testTTL)
 
-	lc.Set("key1", "val1", 0)
-	assert.Equal(t, 1, lc.Len())
+		lc.Set("key1", "val1", 0)
+		assert.Equal(t, 1, lc.Len())
 
-	v, ok := lc.Peek("key1")
-	assert.Equal(t, v, "val1")
-	assert.True(t, ok)
+		v, ok := lc.Peek("key1")
+		assert.Equal(t, "val1", v)
+		assert.True(t, ok)
 
-	v, ok = lc.Get("key1")
-	assert.Equal(t, v, "val1")
-	assert.True(t, ok)
+		v, ok = lc.Get("key1")
+		assert.Equal(t, "val1", v)
+		assert.True(t, ok)
 
-	time.Sleep(time.Millisecond * 10) // wait for entry to expire
-	assert.Equal(t, 1, lc.Len())      // but not purged
+		waitForExpiry(t, lc, "key1")
+		assert.Equal(t, 1, lc.Len())
 
-	v, ok = lc.Peek("key1")
-	assert.Equal(t, "val1", v, "expired and marked as such, but value is available")
-	assert.False(t, ok)
+		v, ok = lc.Peek("key1")
+		assert.Equal(t, "val1", v, "expired and marked as such, but value is available")
+		assert.False(t, ok)
 
-	v, ok = lc.Get("key1")
-	assert.Equal(t, "val1", v, "expired and marked as such, but value is available")
-	assert.False(t, ok)
+		v, ok = lc.Get("key1")
+		assert.Equal(t, "val1", v, "expired and marked as such, but value is available")
+		assert.False(t, ok)
 
-	assert.Empty(t, lc.Values())
+		assert.Equal(t, Stats{Hits: 2, Misses: 2, Added: 1}, lc.Stat())
+		assert.Empty(t, lc.Values())
+	})
 }
 
 func TestCache_GetExpiration(t *testing.T) {
-	lc := NewCache[string, string]().WithTTL(time.Second * 5)
+	withTestClock(t, func(t *testing.T) {
+		lc := NewCache[string, string]().WithTTL(5 * time.Second)
+		check := func(key string, ttl time.Duration) {
+			t.Helper()
+			before := time.Now()
+			lc.Set(key, "value", ttl)
+			after := time.Now()
+			exp, ok := lc.GetExpiration(key)
+			assert.True(t, ok)
+			assert.WithinRange(t, exp, before.Add(ttl), after.Add(ttl))
+		}
 
-	lc.Set("key1", "val1", time.Second*5)
-	assert.Equal(t, 1, lc.Len())
+		check("key1", 5*time.Second)
+		assert.Equal(t, 1, lc.Len())
+		check("key2", 10*time.Second)
+		assert.Equal(t, 2, lc.Len())
 
-	exp, ok := lc.GetExpiration("key1")
-	assert.True(t, ok)
-	assert.True(t, exp.After(time.Now().Add(time.Second*4)))
-	assert.True(t, exp.Before(time.Now().Add(time.Second*6)))
-
-	lc.Set("key2", "val2", time.Second*10)
-	assert.Equal(t, 2, lc.Len())
-
-	exp, ok = lc.GetExpiration("key2")
-	assert.True(t, ok)
-	assert.True(t, exp.After(time.Now().Add(time.Second*9)))
-	assert.True(t, exp.Before(time.Now().Add(time.Second*11)))
-
-	exp, ok = lc.GetExpiration("non-existing-key")
-	assert.False(t, ok)
-	assert.Zero(t, exp)
+		exp, ok := lc.GetExpiration("non-existing-key")
+		assert.False(t, ok)
+		assert.Zero(t, exp)
+	})
 }
 
 func TestCacheAddEvictsExpired(t *testing.T) {
-	var evicted []string
-	lc := NewCache[string, string]().WithTTL(50 * time.Millisecond).WithOnEvicted(
-		func(key string, value string) {
-			evicted = append(evicted, key, value)
-		})
+	withTestClock(t, func(t *testing.T) {
+		var evicted []string
+		lc := NewCache[string, string]().WithTTL(testTTL).WithOnEvicted(
+			func(key string, value string) {
+				evicted = append(evicted, key, value)
+			})
 
-	assert.False(t, lc.Add("key1", "val1"), "nothing to evict on the first add")
+		assert.False(t, lc.Add("key1", "val1"), "nothing to evict on the first add")
 
-	time.Sleep(150 * time.Millisecond) // expire key1
+		waitForExpiry(t, lc, "key1")
 
-	assert.True(t, lc.Add("key2", "val2"), "expired key1 evicted by the second add")
-	assert.Equal(t, []string{"key1", "val1"}, evicted)
-	assert.Equal(t, 1, lc.Len())
+		assert.True(t, lc.Add("key2", "val2"), "expired key1 evicted by the second add")
+		assert.Equal(t, []string{"key1", "val1"}, evicted)
+		assert.Equal(t, 1, lc.Len())
+	})
 }
 
 func TestCacheContainsExpired(t *testing.T) {
-	lc := NewCache[string, string]().WithTTL(50 * time.Millisecond)
-	lc.Set("key1", "val1", 0)
-	assert.True(t, lc.Contains("key1"))
+	withTestClock(t, func(t *testing.T) {
+		lc := NewCache[string, string]().WithTTL(testTTL)
+		lc.Set("key1", "val1", 0)
+		assert.True(t, lc.Contains("key1"))
 
-	time.Sleep(150 * time.Millisecond) // expire key1
+		waitForExpiry(t, lc, "key1")
 
-	assert.False(t, lc.Contains("key1"), "expired entry is reported as missing")
-	assert.Equal(t, []string{"key1"}, lc.Keys(), "but it is still held until purged")
-	assert.Equal(t, 1, lc.Len())
+		assert.False(t, lc.Contains("key1"), "expired entry is reported as missing")
+		assert.Equal(t, []string{"key1"}, lc.Keys(), "but it is still held until purged")
+		assert.Equal(t, 1, lc.Len())
 
-	lc.DeleteExpired()
-	assert.False(t, lc.Contains("key1"))
-	assert.Empty(t, lc.Keys())
+		lc.DeleteExpired()
+		assert.False(t, lc.Contains("key1"))
+		assert.Empty(t, lc.Keys())
+	})
 }
 
 func TestCacheContainsOrAddExpired(t *testing.T) {
-	lc := NewCache[string, string]().WithTTL(50 * time.Millisecond)
-	lc.Add("key1", "val1")
+	withTestClock(t, func(t *testing.T) {
+		lc := NewCache[string, string]().WithTTL(testTTL)
+		lc.Add("key1", "val1")
 
-	time.Sleep(150 * time.Millisecond) // expire key1
+		waitForExpiry(t, lc, "key1")
 
-	ok, evicted := lc.ContainsOrAdd("key1", "val2")
-	assert.False(t, ok, "expired entry counts as missing")
-	assert.False(t, evicted)
-	assert.Equal(t, Stats{Added: 1}, lc.Stat(), "replaced in place, the same way Add updates a key")
+		ok, evicted := lc.ContainsOrAdd("key1", "val2")
+		assert.False(t, ok, "expired entry counts as missing")
+		assert.False(t, evicted)
+		assert.Equal(t, Stats{Added: 1}, lc.Stat(), "replaced in place, the same way Add updates a key")
 
-	v, found := lc.Get("key1")
-	assert.True(t, found)
-	assert.Equal(t, "val2", v)
-	assert.Equal(t, 1, lc.Len())
+		v, found := lc.Get("key1")
+		assert.True(t, found)
+		assert.Equal(t, "val2", v)
+		assert.Equal(t, 1, lc.Len())
+	})
 }
