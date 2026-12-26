@@ -196,10 +196,10 @@ func BenchmarkExpirableCache_SetAndGet(b *testing.B) {
 
 // Benchmarks for Ristretto cache
 func BenchmarkRistretto_Set(b *testing.B) {
-	// Create a new cache with a size of 100MB
+	// Create a new cache
 	cache, err := ristretto.NewCache(&ristretto.Config{
 		NumCounters: 1e7,     // number of keys to track frequency of (10M)
-		MaxCost:     1 << 28, // maximum cost of cache (100MB)
+		MaxCost:     1 << 28, // maximum cost of cache, an item costs 1 + 56 added by ristretto
 		BufferItems: 64,      // number of keys per Get buffer
 	})
 	if err != nil {
@@ -223,7 +223,7 @@ func BenchmarkRistretto_Set(b *testing.B) {
 func BenchmarkRistretto_Get(b *testing.B) {
 	cache, err := ristretto.NewCache(&ristretto.Config{
 		NumCounters: 1e7,     // number of keys to track frequency of (10M)
-		MaxCost:     1 << 28, // maximum cost of cache (100MB)
+		MaxCost:     1 << 28, // maximum cost of cache, an item costs 1 + 56 added by ristretto
 		BufferItems: 64,      // number of keys per Get buffer
 	})
 	if err != nil {
@@ -248,7 +248,7 @@ func BenchmarkRistretto_Get(b *testing.B) {
 func BenchmarkRistretto_SetAndGet(b *testing.B) {
 	cache, err := ristretto.NewCache(&ristretto.Config{
 		NumCounters: 1e7,     // number of keys to track frequency of (10M)
-		MaxCost:     1 << 28, // maximum cost of cache (100MB)
+		MaxCost:     1 << 28, // maximum cost of cache, an item costs 1 + 56 added by ristretto
 		BufferItems: 64,      // number of keys per Get buffer
 	})
 	if err != nil {
@@ -343,7 +343,7 @@ func BenchmarkExpirableCache_GetWithoutTypeAssertion(b *testing.B) {
 func BenchmarkRistretto_GetWithTypeAssertion(b *testing.B) {
 	cache, err := ristretto.NewCache(&ristretto.Config{
 		NumCounters: 1e7,     // number of keys to track frequency of (10M)
-		MaxCost:     1 << 28, // maximum cost of cache (100MB)
+		MaxCost:     1 << 28, // maximum cost of cache, an item costs 1 + 56 added by ristretto
 		BufferItems: 64,      // number of keys per Get buffer
 	})
 	if err != nil {
@@ -442,7 +442,7 @@ func BenchmarkExpirableCache_RealWorldScenario(b *testing.B) {
 func BenchmarkRistretto_RealWorldScenario(b *testing.B) {
 	cache, err := ristretto.NewCache(&ristretto.Config{
 		NumCounters: 1e7,     // number of keys to track frequency of (10M)
-		MaxCost:     1 << 28, // maximum cost of cache (100MB)
+		MaxCost:     1 << 28, // maximum cost of cache, an item costs 1 + 56 added by ristretto
 		BufferItems: 64,      // number of keys per Get buffer
 	})
 	if err != nil {

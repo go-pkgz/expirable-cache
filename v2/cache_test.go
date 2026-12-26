@@ -392,8 +392,6 @@ func ExampleCache() {
 	// get value under key1
 	r, ok := cache.Get("key1")
 
-	// check for OK value, because otherwise return would be nil and
-	// type conversion will panic
 	if ok {
 		fmt.Printf("value before expiration is found: %v, value: %q\n", ok, r)
 	}
@@ -402,7 +400,7 @@ func ExampleCache() {
 
 	// get value under key1 after key expiration
 	r, ok = cache.Get("key1")
-	// don't convert to string as with ok == false value would be nil
+	// an expired entry returns the zero value with ok == false
 	fmt.Printf("value after expiration is found: %v, value: %q\n", ok, r)
 
 	// set value under key2, would evict old entry because it is already expired.
