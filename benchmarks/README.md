@@ -43,8 +43,9 @@ BenchmarkRistretto_RealWorldScenario-8              	11046955	       105.6 ns/op
 
 ## Methodology Note on Ristretto
 
-Ristretto applies writes asynchronously: `Set` only queues the write and returns, and the value may
-not be readable, or may be dropped altogether, until the queue is drained. Every benchmark here calls
+Ristretto applies part of a write asynchronously: `Set` queues a new key and returns, so its value may
+not be readable, or may be dropped altogether, until the queue is drained. A write to an existing key
+replaces the value at once, and only its cost update can be delayed or dropped. Every benchmark here calls
 `cache.Wait()` after a timed `Set`, so the reported write cost includes applying the write and the
 numbers describe the same unit of work as the synchronous `Set` of the other libraries. Writes that
 `Set` refuses because the write buffer is full are counted and reported as a `drops/op` metric; there
